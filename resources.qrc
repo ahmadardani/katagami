@@ -1,0 +1,6 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/">
+        <file alias="katagami.png">resources/katagami.png</file>
+    </qresource>
+</RCC>

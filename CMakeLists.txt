@@ -1,33 +1,64 @@
-cmake_minimum_required(VERSION 3.19)
-project(katagami LANGUAGES CXX)
+cmake_minimum_required(VERSION 3.16)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets)
+project(katagami VERSION 0.1.0 LANGUAGES CXX)
 
-qt_standard_project_setup()
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
-qt_add_executable(katagami
-    WIN32 MACOSX_BUNDLE
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTOUIC ON)
+set(CMAKE_AUTORCC ON)
+
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
+
+set(PROJECT_SOURCES
     main.cpp
-    mainwindow.cpp
+    parser.h
+    parser.cpp
+    thememanager.h
+    thememanager.cpp
+    editorbox.h
+    editorbox.cpp
+    alignview.h
+    alignview.cpp
+    aligndialog.h
+    aligndialog.cpp
+    splitviewdialog.h
+    splitviewdialog.cpp
+    selectivereplacedialog.h
+    selectivereplacedialog.cpp
+    settingsdialog.h
+    settingsdialog.cpp
     mainwindow.h
-    mainwindow.ui
+    mainwindow.cpp
+    resources.qrc
 )
 
-target_link_libraries(katagami
-    PRIVATE
-        Qt::Core
-        Qt::Widgets
+if(WIN32)
+    list(APPEND PROJECT_SOURCES katagami.rc)
+endif()
+
+add_executable(katagami ${PROJECT_SOURCES})
+
+target_link_libraries(katagami PRIVATE Qt6::Widgets)
+
+set_target_properties(katagami PROPERTIES
+    WIN32_EXECUTABLE TRUE
+    MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
 )
 
+if(MSVC)
+    target_compile_options(katagami PRIVATE /utf-8 /W4)
+else()
+    target_compile_options(katagami PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+include(GNUInstallDirs)
 install(TARGETS katagami
     BUNDLE DESTINATION .
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
-
-qt_generate_deploy_app_script(
-    TARGET katagami
-    OUTPUT_SCRIPT deploy_script
-    NO_UNSUPPORTED_PLATFORM_ERROR
-)
-install(SCRIPT ${deploy_script})
