@@ -19,7 +19,7 @@ struct LineTemplate {
     QString prefix;
     QString suffix;
     QString indent;
-    // Preserves insertion order so missing placeholders are restored deterministically.
+    // Preserves insertion order so missing placeholders are restored in order.
     QStringList tagOrder;
     QHash<QString, QString> tags;
     // Orphan placeholders preserved internally when keepInlineTags is disabled.

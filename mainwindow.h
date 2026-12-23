@@ -32,9 +32,6 @@ protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
 
 private slots:
-    void openSourceFile();
-    void openTranslationFile();
-    void saveFinalHtml();
     void deleteAll();
     void extractSourceText();
     void mergeTranslation();
@@ -68,7 +65,6 @@ private:
     void clearAllActiveSyncLines();
     void loadLayoutState();
     void saveLayoutState();
-    bool loadTextFileInto(EditorBox *targetBox, const QString &dialogTitle, const QString &filter);
     QList<EditorBox *> allEditors() const;
 
     AppSettings settings_;

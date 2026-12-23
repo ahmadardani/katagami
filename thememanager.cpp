@@ -46,6 +46,42 @@ void setAppStyleIfNeeded(const QString &targetStyle)
         qApp->setStyle(style);
 }
 
+QPalette buildLightPalette()
+{
+    QPalette pal;
+    const QColor window(QStringLiteral("#f0f0f0"));
+    const QColor windowText(QStringLiteral("#1f1f1f"));
+    const QColor base(QStringLiteral("#ffffff"));
+    const QColor altBase(QStringLiteral("#f5f7fa"));
+    const QColor button(QStringLiteral("#f0f0f0"));
+    const QColor disabledText(QStringLiteral("#8c8c8c"));
+
+    pal.setColor(QPalette::Window, window);
+    pal.setColor(QPalette::WindowText, windowText);
+    pal.setColor(QPalette::Base, base);
+    pal.setColor(QPalette::AlternateBase, altBase);
+    pal.setColor(QPalette::ToolTipBase, QColor(QStringLiteral("#ffffff")));
+    pal.setColor(QPalette::ToolTipText, windowText);
+    pal.setColor(QPalette::Text, windowText);
+    pal.setColor(QPalette::PlaceholderText, QColor(QStringLiteral("#767676")));
+    pal.setColor(QPalette::Button, button);
+    pal.setColor(QPalette::ButtonText, windowText);
+    pal.setColor(QPalette::BrightText, QColor(QStringLiteral("#ffffff")));
+    pal.setColor(QPalette::Link, QColor(QStringLiteral("#0066cc")));
+    pal.setColor(QPalette::Light, QColor(QStringLiteral("#ffffff")));
+    pal.setColor(QPalette::Midlight, QColor(QStringLiteral("#e8e8e8")));
+    pal.setColor(QPalette::Mid, QColor(QStringLiteral("#c8c8c8")));
+    pal.setColor(QPalette::Dark, QColor(QStringLiteral("#a0a0a0")));
+    pal.setColor(QPalette::Shadow, QColor(QStringLiteral("#696969")));
+    pal.setColor(QPalette::Highlight, QColor(QStringLiteral("#0078d7")));
+    pal.setColor(QPalette::HighlightedText, QColor(QStringLiteral("#ffffff")));
+
+    pal.setColor(QPalette::Disabled, QPalette::WindowText, disabledText);
+    pal.setColor(QPalette::Disabled, QPalette::Text, disabledText);
+    pal.setColor(QPalette::Disabled, QPalette::ButtonText, disabledText);
+    return pal;
+}
+
 QPalette buildDarkPalette()
 {
     QPalette pal;
@@ -150,8 +186,8 @@ ThemeColors buildColors(bool darkMode)
     return c;
 }
 
-// Keep light mode strictly minimal so native Windows Vista (and OS styles on Linux)
-// keep authentic native button/menu/input/scrollbar chrome.
+// Keep light QSS minimal so native Windows Vista (and OS styles on Linux)
+// retain native button, menu, input, and scrollbar rendering.
 QString buildNativeLightStructuralQss()
 {
     return QStringLiteral(
@@ -300,8 +336,8 @@ ThemeColors applyTheme(ThemeMode mode)
         qApp->setStyleSheet(buildFusionDarkQss());
     } else {
         setAppStyleIfNeeded(preferredLightStyle());
-        if (qApp->style())
-            qApp->setPalette(qApp->style()->standardPalette());
+        // Override QCommonStyle's legacy #d4d0c8 standardPalette() with neutral light grays.
+        qApp->setPalette(buildLightPalette());
         qApp->setStyleSheet(buildNativeLightStructuralQss());
     }
 

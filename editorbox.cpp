@@ -300,7 +300,7 @@ EditorBox::EditorBox(const QString &title, QWidget *parent)
     headerLayout->addWidget(btnClear_);
     headerLayout->addWidget(btnPrimaryAction_);
 
-    // Slim Find bar — hidden by default; toggle with search icon or Ctrl+F.
+    // Slim Find bar: hidden by default; toggle with search icon or Ctrl+F.
     searchBar_ = new QWidget(this);
     searchBar_->setObjectName(QStringLiteral("searchBar"));
     searchBar_->setAttribute(Qt::WA_StyledBackground, true);

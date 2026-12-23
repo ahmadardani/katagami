@@ -8,8 +8,6 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QEvent>
-#include <QFile>
-#include <QFileDialog>
 #include <QFont>
 #include <QHBoxLayout>
 #include <QKeySequence>
@@ -21,8 +19,6 @@
 #include <QSettings>
 #include <QSplitter>
 #include <QStatusBar>
-#include <QStringConverter>
-#include <QTextStream>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -89,18 +85,13 @@ void MainWindow::setupMenus()
     // Classic menu bar (no toolbar): File | Edit | Tools | Help
     QMenu *fileMenu = menuBar()->addMenu(tr("&File"));
 
-    QAction *actOpenSrc = fileMenu->addAction(tr("Open Source HTML..."), this, &MainWindow::openSourceFile);
-    actOpenSrc->setShortcut(QKeySequence::Open);
-
-    fileMenu->addAction(tr("Open Translation..."), this, &MainWindow::openTranslationFile);
-
-    QAction *actSaveFinal = fileMenu->addAction(tr("Save Final HTML..."), this, &MainWindow::saveFinalHtml);
-    actSaveFinal->setShortcut(QKeySequence::Save);
+    QAction *actSettings = fileMenu->addAction(tr("Settings..."), this, &MainWindow::openSettingsDialog);
+    actSettings->setShortcut(QKeySequence(QStringLiteral("Ctrl+S")));
 
     fileMenu->addSeparator();
 
     QAction *actExit = fileMenu->addAction(tr("Exit"), this, &QWidget::close);
-    actExit->setShortcut(QKeySequence::Quit);
+    actExit->setShortcut(QKeySequence(QStringLiteral("Ctrl+Q")));
 
     // ---- Edit ----
     QMenu *editMenu = menuBar()->addMenu(tr("&Edit"));
@@ -127,22 +118,17 @@ void MainWindow::setupMenus()
     QMenu *toolsMenu = menuBar()->addMenu(tr("&Tools"));
 
     QAction *actAlign = toolsMenu->addAction(tr("Align View..."), this, [this]() { openAlignDialog(false); });
-    actAlign->setShortcut(QKeySequence(QStringLiteral("Ctrl+2")));
+    actAlign->setShortcut(QKeySequence(QStringLiteral("Ctrl+1")));
 
     actSplitView_ = toolsMenu->addAction(tr("Split View..."), this, &MainWindow::openSplitViewDialog);
-    actSplitView_->setShortcut(QKeySequence(QStringLiteral("Ctrl+3")));
+    actSplitView_->setShortcut(QKeySequence(QStringLiteral("Ctrl+2")));
 
     QAction *actSelective = toolsMenu->addAction(tr("Selective Replace..."), this, &MainWindow::openSelectiveReplaceDialog);
-    actSelective->setShortcut(QKeySequence(QStringLiteral("Ctrl+4")));
-
-    toolsMenu->addSeparator();
-
-    QAction *actSettings = toolsMenu->addAction(tr("Settings..."), this, &MainWindow::openSettingsDialog);
-    actSettings->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
+    actSelective->setShortcut(QKeySequence(QStringLiteral("Ctrl+3")));
 
     // ---- Help ----
     QMenu *helpMenu = menuBar()->addMenu(tr("&Help"));
-    helpMenu->addAction(tr("About Katagami"), this, &MainWindow::showAboutDialog);
+    helpMenu->addAction(tr("About"), this, &MainWindow::showAboutDialog);
 }
 
 void MainWindow::setupUi()
@@ -201,7 +187,7 @@ void MainWindow::setupUi()
     txtExtractedSource_ = new EditorBox(tr("2. Extracted Source"), topRowSplitter_);
     txtExtractedSource_->setPrimaryAction(
         tr("Split View"),
-        tr("Open panels 2 and 3 side by side in a focused window (Ctrl+3)"),
+        tr("Open panels 2 and 3 side by side in a focused window (Ctrl+2)"),
         ActionIcon::SplitView);
     topRowSplitter_->addWidget(txtSourceHtml_);
     topRowSplitter_->addWidget(txtExtractedSource_);
@@ -610,70 +596,6 @@ void MainWindow::onAlignCountsUpdated(const AlignCounts &counts)
     updateStatusBarCounters(counts);
 }
 
-bool MainWindow::loadTextFileInto(EditorBox *targetBox,
-                                  const QString &dialogTitle,
-                                  const QString &filter)
-{
-    const QString filePath = QFileDialog::getOpenFileName(this, dialogTitle, QString(), filter);
-    if (filePath.isEmpty())
-        return false;
-
-    QFile file(filePath);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        QMessageBox::warning(this, tr("Open Failed"),
-                             tr("Could not open file:\n%1").arg(file.errorString()));
-        return false;
-    }
-
-    QTextStream in(&file);
-    in.setEncoding(QStringConverter::Utf8);
-    targetBox->setText(in.readAll());
-
-    recomputeCountsFromEditors();
-    refreshAlignDialogIfOpen();
-    refreshSplitViewIfOpen();
-    statusBar()->showMessage(tr("Loaded: %1").arg(filePath), 3500);
-    return true;
-}
-
-void MainWindow::openSourceFile()
-{
-    loadTextFileInto(txtSourceHtml_,
-                     tr("Open Source HTML"),
-                     tr("HTML Files (*.html *.htm *.xhtml);;Text Files (*.txt);;All Files (*)"));
-}
-
-void MainWindow::openTranslationFile()
-{
-    loadTextFileInto(txtTranslation_,
-                     tr("Open Translation File"),
-                     tr("Text Files (*.txt);;HTML Files (*.html *.htm *.xhtml);;All Files (*)"));
-}
-
-void MainWindow::saveFinalHtml()
-{
-    const QString filePath = QFileDialog::getSaveFileName(
-        this,
-        tr("Save Final HTML"),
-        QStringLiteral("output.html"),
-        tr("HTML Files (*.html *.htm *.xhtml);;Text Files (*.txt);;All Files (*)"));
-    if (filePath.isEmpty())
-        return;
-
-    QFile file(filePath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
-        QMessageBox::warning(this, tr("Save Failed"),
-                             tr("Could not save file:\n%1").arg(file.errorString()));
-        return;
-    }
-
-    QTextStream out(&file);
-    out.setEncoding(QStringConverter::Utf8);
-    out << txtFinalHtml_->text();
-    file.close();
-    statusBar()->showMessage(tr("Saved: %1").arg(filePath), 3500);
-}
-
 void MainWindow::deleteAll()
 {
     bool hasContent = false;
@@ -871,10 +793,10 @@ void MainWindow::showAboutDialog()
 {
     QMessageBox::about(
         this,
-        tr("About Katagami"),
+        tr("About"),
         tr("<b>Katagami %1</b><br><br>"
-           "HTML text extractor, aligner, and selective line replacer.<br><br>"
-           "Built with C++ and Qt %2.")
+           "HTML/XHTML text extractor, aligner, and selective line replacer.<br><br>"
+           "Built with C++17 and Qt %2.")
             .arg(QApplication::applicationVersion(),
                  QString::fromLatin1(qVersion())));
 }
