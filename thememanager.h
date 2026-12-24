@@ -23,6 +23,7 @@ struct ThemeColors {
     QColor searchHighlight;
     QColor searchCurrent;
     QColor warningLine;
+    QColor replacedLine;
     QColor activeSyncLine;
 
     // Align table semantic colors

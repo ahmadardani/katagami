@@ -3,12 +3,14 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QEvent>
+#include <QFontMetrics>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPointer>
@@ -22,7 +24,10 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 class LineNumberArea : public QWidget {
 public:
@@ -141,6 +146,20 @@ void CodeTextEdit::lineNumberAreaPaintEvent(QPaintEvent *event)
     }
 }
 
+void CodeTextEdit::setReplacedLines(const QList<int> &oneBasedLines)
+{
+    replacedLines_ = oneBasedLines;
+    refreshExtraSelections();
+}
+
+void CodeTextEdit::clearReplacedLines()
+{
+    if (replacedLines_.isEmpty())
+        return;
+    replacedLines_.clear();
+    refreshExtraSelections();
+}
+
 void CodeTextEdit::setWarningLines(const QList<int> &oneBasedLines)
 {
     warningLines_ = oneBasedLines;
@@ -190,11 +209,78 @@ void CodeTextEdit::scrollToLineVisible(int oneBasedLine)
     if (!vbar)
         return;
 
-    const QRectF geom = blockBoundingGeometry(block).translated(contentOffset());
     const int lineHeight = std::max(1, fontMetrics().lineSpacing());
     const qreal desiredTop = viewport()->height() * 0.30;
-    const int deltaLines = qRound((geom.top() - desiredTop) / lineHeight);
-    vbar->setValue(std::clamp(vbar->value() + deltaLines, vbar->minimum(), vbar->maximum()));
+
+    int lo = vbar->minimum();
+    int hi = vbar->maximum();
+    int bestVal = vbar->value();
+    qreal bestAbs = std::numeric_limits<qreal>::max();
+    int prevSign = 0;
+    bool crossed = false;
+
+    for (int step = 0; step < 20 && lo <= hi; ++step) {
+        const QRectF geom = blockBoundingGeometry(block).translated(contentOffset());
+        const qreal diffPx = geom.top() - desiredTop;
+        const qreal absDiff = std::abs(diffPx);
+
+        if (absDiff < bestAbs) {
+            bestAbs = absDiff;
+            bestVal = vbar->value();
+        }
+        if (absDiff <= lineHeight * 0.75)
+            break;
+
+        const int sign = (diffPx > 0) ? 1 : -1;
+        if (prevSign != 0 && sign != prevSign)
+            crossed = true;
+        prevSign = sign;
+
+        const int cur = vbar->value();
+        if (sign > 0)
+            lo = cur + 1;
+        else
+            hi = cur - 1;
+        if (lo > hi)
+            break;
+
+        int nextVal = cur;
+        if (crossed) {
+            nextVal = lo + (hi - lo) / 2;
+        } else {
+            int delta = qRound(diffPx / lineHeight);
+            if (delta == 0)
+                delta = sign;
+            nextVal = std::clamp(cur + delta, lo, hi);
+        }
+
+        if (nextVal == cur)
+            break;
+        vbar->setValue(nextVal);
+    }
+
+    if (vbar->value() != bestVal)
+        vbar->setValue(bestVal);
+}
+
+void CodeTextEdit::wheelEvent(QWheelEvent *event)
+{
+    if (event->modifiers().testFlag(Qt::ControlModifier)) {
+        const int angleY = event->angleDelta().y();
+        if (angleY != 0) {
+            emit fontZoomDeltaRequested(angleY > 0 ? 1 : -1);
+            event->accept();
+            return;
+        }
+    }
+    QPlainTextEdit::wheelEvent(event);
+}
+
+void CodeTextEdit::mouseReleaseEvent(QMouseEvent *event)
+{
+    QPlainTextEdit::mouseReleaseEvent(event);
+    if (event->button() == Qt::LeftButton)
+        emit lineClicked(currentLineNumber());
 }
 
 int CodeTextEdit::currentLineNumber() const
@@ -205,6 +291,18 @@ int CodeTextEdit::currentLineNumber() const
 void CodeTextEdit::refreshExtraSelections()
 {
     QList<QTextEdit::ExtraSelection> selections;
+
+    for (int ln : replacedLines_) {
+        QTextBlock block = document()->findBlockByNumber(ln - 1);
+        if (!block.isValid())
+            continue;
+        QTextEdit::ExtraSelection sel;
+        sel.format.setBackground(colors_.replacedLine);
+        sel.format.setProperty(QTextFormat::FullWidthSelection, true);
+        sel.cursor = QTextCursor(block);
+        sel.cursor.clearSelection();
+        selections.append(sel);
+    }
 
     for (int ln : warningLines_) {
         QTextBlock block = document()->findBlockByNumber(ln - 1);
@@ -247,6 +345,63 @@ void CodeTextEdit::refreshExtraSelections()
     setExtraSelections(selections);
 }
 
+class ElidedLabel : public QLabel {
+public:
+    explicit ElidedLabel(const QString &text, QWidget *parent = nullptr)
+        : QLabel(parent), fullText_(text)
+    {
+        setToolTip(fullText_);
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+        updateElidedText();
+    }
+
+    QSize sizeHint() const override
+    {
+        const QFontMetrics fm(font());
+        return QSize(fm.horizontalAdvance(fullText_), QLabel::sizeHint().height());
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        const QFontMetrics fm(font());
+        return QSize(std::min(24, fm.horizontalAdvance(fullText_)),
+                     QLabel::minimumSizeHint().height());
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QLabel::resizeEvent(event);
+        updateElidedText();
+    }
+
+    void changeEvent(QEvent *event) override
+    {
+        QLabel::changeEvent(event);
+        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
+            updateElidedText();
+            updateGeometry();
+        }
+    }
+
+private:
+    void updateElidedText()
+    {
+        const int avail = contentsRect().width();
+        if (avail <= 0) {
+            if (text() != fullText_)
+                QLabel::setText(fullText_);
+            return;
+        }
+        const QFontMetrics fm(font());
+        const QString elided = fm.elidedText(fullText_, Qt::ElideRight, avail);
+        if (text() != elided)
+            QLabel::setText(elided);
+    }
+
+    QString fullText_;
+};
+
 EditorBox::EditorBox(const QString &title, QWidget *parent)
     : QWidget(parent),
       titleText_(title),
@@ -260,10 +415,10 @@ EditorBox::EditorBox(const QString &title, QWidget *parent)
     headerWidget_->setObjectName(QStringLiteral("panelHeader"));
     headerWidget_->setAttribute(Qt::WA_StyledBackground, true);
     auto *headerLayout = new QHBoxLayout(headerWidget_);
-    headerLayout->setContentsMargins(7, 2, 5, 2);
-    headerLayout->setSpacing(4);
+    headerLayout->setContentsMargins(5, 2, 4, 2);
+    headerLayout->setSpacing(3);
 
-    lblTitle_ = new QLabel(titleText_, headerWidget_);
+    lblTitle_ = new ElidedLabel(titleText_, headerWidget_);
     lblTitle_->setObjectName(QStringLiteral("panelHeaderTitle"));
 
     lblLineCount_ = new QLabel(tr("0 lines"), headerWidget_);
@@ -285,6 +440,7 @@ EditorBox::EditorBox(const QString &title, QWidget *parent)
     btnClear_ = new QPushButton(tr("Clear"), headerWidget_);
     btnClear_->setCursor(Qt::PointingHandCursor);
     btnClear_->setObjectName(QStringLiteral("headerButton"));
+    btnClear_->setToolTip(tr("Clear panel text (Ctrl+Z to undo)"));
 
     btnPrimaryAction_ = new QPushButton(headerWidget_);
     btnPrimaryAction_->setCursor(Qt::PointingHandCursor);
@@ -357,7 +513,7 @@ EditorBox::EditorBox(const QString &title, QWidget *parent)
     connect(btnNext_, &QPushButton::clicked, this, &EditorBox::nextMatch);
     connect(btnCloseSearch_, &QPushButton::clicked, this, &EditorBox::closeSearchBar);
     connect(btnCopy_, &QPushButton::clicked, this, &EditorBox::copyAll);
-    connect(btnClear_, &QPushButton::clicked, this, &EditorBox::clearText);
+    connect(btnClear_, &QPushButton::clicked, this, &EditorBox::onClearButtonClicked);
     connect(btnPrimaryAction_, &QPushButton::clicked,
             this, &EditorBox::primaryActionTriggered);
 
@@ -372,6 +528,12 @@ EditorBox::EditorBox(const QString &title, QWidget *parent)
         if (!suppressContentSignals_)
             emit cursorLineChanged(editor_->currentLineNumber());
     });
+    connect(editor_, &CodeTextEdit::lineClicked, this, [this](int line) {
+        if (!suppressContentSignals_)
+            emit cursorLineChanged(line);
+    });
+    connect(editor_, &CodeTextEdit::fontZoomDeltaRequested,
+            this, &EditorBox::fontZoomDeltaRequested);
 }
 
 void EditorBox::setCopyButtonText(const QString &label)
@@ -476,13 +638,38 @@ void EditorBox::setTextSilently(const QString &content)
 
 void EditorBox::clearText()
 {
-    editor_->clear();
+    // Remove text through a QTextCursor selection so Ctrl+Z undo remains intact.
+    if (!editor_->toPlainText().isEmpty()) {
+        QTextCursor cursor = editor_->textCursor();
+        cursor.beginEditBlock();
+        cursor.select(QTextCursor::Document);
+        cursor.removeSelectedText();
+        cursor.endEditBlock();
+        editor_->setTextCursor(cursor);
+    }
+    clearReplacedLines();
     clearWarningLines();
     setActiveSyncLine(-1);
     editSearch_->clear();
     clearSearchState();
     hideSearchIfNotPinned();
     updateHeaderLabel();
+}
+
+void EditorBox::onClearButtonClicked()
+{
+    clearText();
+    emit clearedByButton();
+}
+
+void EditorBox::setReplacedLines(const QList<int> &oneBasedLines)
+{
+    editor_->setReplacedLines(oneBasedLines);
+}
+
+void EditorBox::clearReplacedLines()
+{
+    editor_->clearReplacedLines();
 }
 
 void EditorBox::setWarningLines(const QList<int> &oneBasedLines)
@@ -540,6 +727,7 @@ void EditorBox::applyTheme(const ThemeColors &theme)
     colors.gutterBorder = theme.gutterBorder;
     colors.searchHighlight = theme.searchHighlight;
     colors.searchCurrent = theme.searchCurrent;
+    colors.replacedLine = theme.replacedLine;
     colors.warningLine = theme.warningLine;
     colors.activeSyncLine = theme.activeSyncLine;
     editor_->setThemeColors(colors);

@@ -190,13 +190,13 @@ void RowActionDelegate::paint(QPainter *painter,
 
     painter->setBrush(hoverPlus ? colors_.plusHover : colors_.plusBg);
     painter->setPen(colors_.plusBorder);
-    painter->drawRoundedRect(plusRect, 2, 2);
+    painter->drawRect(plusRect);
     painter->setPen(colors_.plusText);
     painter->drawText(plusRect, Qt::AlignCenter, QStringLiteral("+"));
 
     painter->setBrush(hoverMinus ? colors_.minusHover : colors_.minusBg);
     painter->setPen(colors_.minusBorder);
-    painter->drawRoundedRect(minusRect, 2, 2);
+    painter->drawRect(minusRect);
     painter->setPen(colors_.minusText);
     painter->drawText(minusRect, Qt::AlignCenter, QStringLiteral("\u2212"));
 

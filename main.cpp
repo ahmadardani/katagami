@@ -9,7 +9,7 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("Katagami"));
     app.setApplicationName(QStringLiteral("Katagami"));
-    app.setApplicationVersion(QStringLiteral("0.2.0"));
+    app.setApplicationVersion(QStringLiteral("0.3.0"));
     app.setWindowIcon(QIcon(QStringLiteral(":/katagami.png")));
 
     // Capture OS native style & color scheme before applying any theme override.

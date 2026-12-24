@@ -5,6 +5,7 @@
 
 #include <QDialog>
 #include <QFont>
+#include <QList>
 
 class EditorBox;
 class QCheckBox;
@@ -22,6 +23,11 @@ public:
 
     void applyTheme(const ThemeColors &theme);
     void applyEditorPreferences(const QFont &font, bool wordWrap, bool alwaysShowSearchBar);
+    void reloadPreferences();
+
+signals:
+    void fontZoomDeltaRequested(int deltaPt);
+    void preferencesChanged();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -29,13 +35,21 @@ protected:
 private slots:
     void runReplace();
     void clearAll();
+    void onHighlightToggled(bool checked);
+    void onSyncToggled(bool checked);
 
 private:
     void loadLayoutState();
     void saveLayoutState();
+    void loadPreferences();
+    void savePreferences(bool notify = true);
+    void applyHighlights();
+    void syncGroupToLine(EditorBox *sourceBox, int oneBasedLine);
 
     QLineEdit *editMarker_ = nullptr;
     QCheckBox *chkMatchCase_ = nullptr;
+    QCheckBox *chkHighlightReplaced_ = nullptr;
+    QCheckBox *chkSyncLines_ = nullptr;
     QPushButton *btnReplace_ = nullptr;
     QPushButton *btnClearAll_ = nullptr;
 
@@ -46,6 +60,11 @@ private:
     EditorBox *txtResult_ = nullptr;
 
     QLabel *lblStatus_ = nullptr;
+
+    QList<int> replacedLines_;
+    QList<int> missingRefLines_;
+    bool loadingSettings_ = false;
+    bool syncing_ = false;
 };
 
 #endif // KATAGAMI_SELECTIVEREPLACEDIALOG_H

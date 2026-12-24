@@ -12,8 +12,10 @@
 
 class QLabel;
 class QLineEdit;
+class QMouseEvent;
 class QPushButton;
 class QToolButton;
+class QWheelEvent;
 class LineNumberArea;
 
 struct EditorThemeColors {
@@ -24,6 +26,7 @@ struct EditorThemeColors {
     QColor gutterBorder;
     QColor searchHighlight;
     QColor searchCurrent;
+    QColor replacedLine;
     QColor warningLine;
     QColor activeSyncLine;
 };
@@ -35,6 +38,8 @@ public:
     explicit CodeTextEdit(QWidget *parent = nullptr);
 
     void setThemeColors(const EditorThemeColors &colors);
+    void setReplacedLines(const QList<int> &oneBasedLines);
+    void clearReplacedLines();
     void setWarningLines(const QList<int> &oneBasedLines);
     void setActiveSyncLine(int oneBasedLine);
     void setSearchHighlights(const QList<QTextCursor> &matches, int currentIndex);
@@ -45,8 +50,14 @@ public:
     int lineNumberAreaWidth() const;
     void lineNumberAreaPaintEvent(QPaintEvent *event);
 
+signals:
+    void fontZoomDeltaRequested(int deltaPt);
+    void lineClicked(int oneBasedLine);
+
 protected:
     void resizeEvent(QResizeEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
 
 private slots:
     void updateLineNumberAreaWidth(int newBlockCount);
@@ -57,6 +68,7 @@ private:
 
     LineNumberArea *lineNumberArea_ = nullptr;
     EditorThemeColors colors_;
+    QList<int> replacedLines_;
     QList<int> warningLines_;
     int activeSyncLine_ = -1;
     QList<QTextCursor> searchMatches_;
@@ -80,6 +92,8 @@ public:
                           ActionIcon icon = ActionIcon::None);
     void setSearchBarAlwaysVisible(bool alwaysVisible);
 
+    void setReplacedLines(const QList<int> &oneBasedLines);
+    void clearReplacedLines();
     void setWarningLines(const QList<int> &oneBasedLines);
     void clearWarningLines();
     void setActiveSyncLine(int oneBasedLine);
@@ -100,6 +114,8 @@ signals:
     void contentChanged();
     void cursorLineChanged(int oneBasedLine);
     void primaryActionTriggered();
+    void clearedByButton();
+    void fontZoomDeltaRequested(int deltaPt);
 
 protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
@@ -110,6 +126,7 @@ private slots:
     void nextMatch();
     void prevMatch();
     void copyAll();
+    void onClearButtonClicked();
     void updateHeaderLabel();
     void closeSearchBar();
 

@@ -7,8 +7,10 @@
 #include <QSettings>
 #include <QVBoxLayout>
 
-AlignDialog::AlignDialog(QWidget *parent)
-    : QDialog(parent, Qt::Window)
+AlignDialog::AlignDialog(const QString &settingsKeyPrefix, QWidget *parent)
+    : QDialog(parent, Qt::Window),
+      settingsKeyPrefix_(settingsKeyPrefix.isEmpty() ? QStringLiteral("align")
+                                                     : settingsKeyPrefix)
 {
     setWindowTitle(tr("Align View"));
     resize(980, 600);
@@ -39,21 +41,27 @@ AlignDialog::AlignDialog(QWidget *parent)
     footerLayout->addWidget(btnClose);
     mainLayout->addWidget(footer);
 
+    const QString geomKey = settingsKeyPrefix_ + QStringLiteral("DialogGeometry");
+    const QString headerKey = settingsKeyPrefix_ + QStringLiteral("Header");
+
     QSettings store;
     store.beginGroup(QStringLiteral("Layout"));
-    if (store.contains(QStringLiteral("alignDialogGeometry")))
-        restoreGeometry(store.value(QStringLiteral("alignDialogGeometry")).toByteArray());
-    if (store.contains(QStringLiteral("alignHeader")))
-        view_->restoreHeaderState(store.value(QStringLiteral("alignHeader")).toByteArray());
+    if (store.contains(geomKey))
+        restoreGeometry(store.value(geomKey).toByteArray());
+    if (store.contains(headerKey))
+        view_->restoreHeaderState(store.value(headerKey).toByteArray());
     store.endGroup();
 }
 
 void AlignDialog::closeEvent(QCloseEvent *event)
 {
+    const QString geomKey = settingsKeyPrefix_ + QStringLiteral("DialogGeometry");
+    const QString headerKey = settingsKeyPrefix_ + QStringLiteral("Header");
+
     QSettings store;
     store.beginGroup(QStringLiteral("Layout"));
-    store.setValue(QStringLiteral("alignDialogGeometry"), saveGeometry());
-    store.setValue(QStringLiteral("alignHeader"), view_->saveHeaderState());
+    store.setValue(geomKey, saveGeometry());
+    store.setValue(headerKey, view_->saveHeaderState());
     store.endGroup();
     QDialog::closeEvent(event);
 }

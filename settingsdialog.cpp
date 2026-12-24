@@ -7,12 +7,12 @@
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QGroupBox>
-#include <QLabel>
 #include <QPushButton>
 #include <QSettings>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QVBoxLayout>
+#include <algorithm>
 
 AppSettings AppSettings::defaults()
 {
@@ -50,7 +50,8 @@ AppSettings AppSettings::load()
     }
 
     s.editorFontFamily = store.value(QStringLiteral("editorFontFamily"), def.editorFontFamily).toString();
-    s.editorFontSize = store.value(QStringLiteral("editorFontSize"), def.editorFontSize).toInt();
+    s.editorFontSize = std::clamp(
+        store.value(QStringLiteral("editorFontSize"), def.editorFontSize).toInt(), 6, 36);
     store.endGroup();
     return s;
 }
@@ -151,14 +152,7 @@ SettingsDialog::SettingsDialog(const AppSettings &current, QWidget *parent)
     cmbThemeMode_->addItem(tr("Light"), static_cast<int>(ThemeMode::Light));
     cmbThemeMode_->addItem(tr("Dark"), static_cast<int>(ThemeMode::Dark));
 
-    auto *lblThemeNote = new QLabel(
-        tr("Light uses the native OS style (Windows Vista on Windows). Dark switches to Fusion."),
-        themeGroup);
-    lblThemeNote->setWordWrap(true);
-    lblThemeNote->setObjectName(QStringLiteral("panelHeaderMeta"));
-
     themeForm->addRow(tr("Color scheme:"), cmbThemeMode_);
-    themeForm->addRow(QString(), lblThemeNote);
 
     auto *editorGroup = new QGroupBox(tr("Editor Font"), appearanceTab);
     auto *editorForm = new QFormLayout(editorGroup);
@@ -167,7 +161,7 @@ SettingsDialog::SettingsDialog(const AppSettings &current, QWidget *parent)
     cmbFontFamily_->setFontFilters(QFontComboBox::MonospacedFonts);
 
     spinFontSize_ = new QSpinBox(editorGroup);
-    spinFontSize_->setRange(8, 24);
+    spinFontSize_->setRange(6, 36);
     spinFontSize_->setSuffix(tr(" pt"));
 
     editorForm->addRow(tr("Font family:"), cmbFontFamily_);

@@ -9,8 +9,10 @@
 #include <QSplitter>
 #include <QVBoxLayout>
 
-SplitViewDialog::SplitViewDialog(QWidget *parent)
-    : QDialog(parent, Qt::Window)
+SplitViewDialog::SplitViewDialog(const QString &settingsKeyPrefix, QWidget *parent)
+    : QDialog(parent, Qt::Window),
+      settingsKeyPrefix_(settingsKeyPrefix.isEmpty() ? QStringLiteral("splitView")
+                                                     : settingsKeyPrefix)
 {
     setWindowTitle(tr("Split View"));
     resize(1120, 720);
@@ -67,6 +69,10 @@ SplitViewDialog::SplitViewDialog(QWidget *parent)
     connect(txtTranslation_, &EditorBox::cursorLineChanged, this, [this](int line) {
         onEditorCursorChanged(txtTranslation_, line);
     });
+    for (EditorBox *box : {txtSource_, txtTranslation_}) {
+        connect(box, &EditorBox::fontZoomDeltaRequested,
+                this, &SplitViewDialog::fontZoomDeltaRequested);
+    }
     connect(btnAlign_, &QPushButton::clicked, this, &SplitViewDialog::openAlignRequested);
     connect(btnClose, &QPushButton::clicked, this, &QWidget::close);
 
@@ -147,10 +153,10 @@ void SplitViewDialog::updateFooterCounts()
 
     if (srcCount != trnCount) {
         lblCounts_->setText(
-            tr("Src: %1 | Trn: %2 (!)  \u2014  Line count mismatch").arg(srcCount).arg(trnCount));
+            tr("Src: %1 | Trn: %2 (!)  —  Line count mismatch").arg(srcCount).arg(trnCount));
     } else if (srcCount > 0) {
         lblCounts_->setText(
-            tr("Src: %1 | Trn: %2  \u2014  Line counts match").arg(srcCount).arg(trnCount));
+            tr("Src: %1 | Trn: %2  —  Line counts match").arg(srcCount).arg(trnCount));
     } else {
         lblCounts_->setText(tr("Src: 0 | Trn: 0"));
     }
@@ -164,20 +170,26 @@ void SplitViewDialog::closeEvent(QCloseEvent *event)
 
 void SplitViewDialog::loadLayoutState()
 {
+    const QString geomKey = settingsKeyPrefix_ + QStringLiteral("Geometry");
+    const QString splitterKey = settingsKeyPrefix_ + QStringLiteral("Splitter");
+
     QSettings store;
     store.beginGroup(QStringLiteral("Layout"));
-    if (store.contains(QStringLiteral("splitViewGeometry")))
-        restoreGeometry(store.value(QStringLiteral("splitViewGeometry")).toByteArray());
-    if (store.contains(QStringLiteral("splitViewSplitter")))
-        splitter_->restoreState(store.value(QStringLiteral("splitViewSplitter")).toByteArray());
+    if (store.contains(geomKey))
+        restoreGeometry(store.value(geomKey).toByteArray());
+    if (store.contains(splitterKey))
+        splitter_->restoreState(store.value(splitterKey).toByteArray());
     store.endGroup();
 }
 
 void SplitViewDialog::saveLayoutState()
 {
+    const QString geomKey = settingsKeyPrefix_ + QStringLiteral("Geometry");
+    const QString splitterKey = settingsKeyPrefix_ + QStringLiteral("Splitter");
+
     QSettings store;
     store.beginGroup(QStringLiteral("Layout"));
-    store.setValue(QStringLiteral("splitViewGeometry"), saveGeometry());
-    store.setValue(QStringLiteral("splitViewSplitter"), splitter_->saveState());
+    store.setValue(geomKey, saveGeometry());
+    store.setValue(splitterKey, splitter_->saveState());
     store.endGroup();
 }

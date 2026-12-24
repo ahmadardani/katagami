@@ -5,6 +5,7 @@
 
 #include <QDialog>
 #include <QFont>
+#include <QString>
 
 class EditorBox;
 class QCloseEvent;
@@ -16,7 +17,8 @@ class SplitViewDialog : public QDialog {
     Q_OBJECT
 
 public:
-    explicit SplitViewDialog(QWidget *parent = nullptr);
+    explicit SplitViewDialog(const QString &settingsKeyPrefix = QStringLiteral("splitView"),
+                             QWidget *parent = nullptr);
 
     void syncFromMain(const QString &extractedText, const QString &translationText);
     void applyTheme(const ThemeColors &theme);
@@ -32,6 +34,7 @@ signals:
     void translationTextChanged(const QString &text);
     void cursorLineChanged(int oneBasedLine);
     void openAlignRequested();
+    void fontZoomDeltaRequested(int deltaPt);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -45,6 +48,7 @@ private:
     void loadLayoutState();
     void saveLayoutState();
 
+    QString settingsKeyPrefix_;
     bool syncLinesEnabled_ = true;
     bool isSyncingLines_ = false;
 

@@ -38,6 +38,16 @@ SelectiveReplaceDialog::SelectiveReplaceDialog(QWidget *parent)
 
     chkMatchCase_ = new QCheckBox(tr("Match case"), topBar);
 
+    chkHighlightReplaced_ = new QCheckBox(tr("Highlight replaced"), topBar);
+    chkHighlightReplaced_->setChecked(true);
+    chkHighlightReplaced_->setToolTip(
+        tr("Highlight lines that were replaced in Base and Result"));
+
+    chkSyncLines_ = new QCheckBox(tr("Sync line"), topBar);
+    chkSyncLines_->setChecked(true);
+    chkSyncLines_->setToolTip(
+        tr("Synchronize active line and scrolling across Base, Reference, and Result"));
+
     btnReplace_ = new QPushButton(tr("Replace"), topBar);
     btnReplace_->setCursor(Qt::PointingHandCursor);
     btnReplace_->setToolTip(
@@ -45,10 +55,14 @@ SelectiveReplaceDialog::SelectiveReplaceDialog(QWidget *parent)
 
     btnClearAll_ = new QPushButton(tr("Clear All"), topBar);
     btnClearAll_->setCursor(Qt::PointingHandCursor);
+    btnClearAll_->setToolTip(
+        tr("Clear Base, Reference, and Result text while keeping the saved Marker"));
 
     topLayout->addWidget(lblMarker);
     topLayout->addWidget(editMarker_, 1);
     topLayout->addWidget(chkMatchCase_);
+    topLayout->addWidget(chkHighlightReplaced_);
+    topLayout->addWidget(chkSyncLines_);
     topLayout->addWidget(btnReplace_);
     topLayout->addWidget(btnClearAll_);
 
@@ -95,11 +109,31 @@ SelectiveReplaceDialog::SelectiveReplaceDialog(QWidget *parent)
     mainLayout->addWidget(footer);
 
     connect(editMarker_, &QLineEdit::returnPressed, this, &SelectiveReplaceDialog::runReplace);
+    connect(editMarker_, &QLineEdit::textChanged, this, [this](const QString &) {
+        savePreferences();
+    });
+    connect(chkMatchCase_, &QCheckBox::toggled, this, [this](bool) {
+        savePreferences();
+    });
+    connect(chkHighlightReplaced_, &QCheckBox::toggled,
+            this, &SelectiveReplaceDialog::onHighlightToggled);
+    connect(chkSyncLines_, &QCheckBox::toggled,
+            this, &SelectiveReplaceDialog::onSyncToggled);
     connect(btnReplace_, &QPushButton::clicked, this, &SelectiveReplaceDialog::runReplace);
     connect(btnClearAll_, &QPushButton::clicked, this, &SelectiveReplaceDialog::clearAll);
     connect(btnClose, &QPushButton::clicked, this, &QWidget::close);
 
+    for (EditorBox *box : {txtBase_, txtReference_, txtResult_}) {
+        connect(box, &EditorBox::cursorLineChanged, this, [this, box](int line) {
+            if (box->hasEditorFocus())
+                syncGroupToLine(box, line);
+        });
+        connect(box, &EditorBox::fontZoomDeltaRequested,
+                this, &SelectiveReplaceDialog::fontZoomDeltaRequested);
+    }
+
     loadLayoutState();
+    loadPreferences();
 }
 
 void SelectiveReplaceDialog::applyTheme(const ThemeColors &theme)
@@ -123,7 +157,18 @@ void SelectiveReplaceDialog::applyEditorPreferences(const QFont &font,
 void SelectiveReplaceDialog::closeEvent(QCloseEvent *event)
 {
     saveLayoutState();
+    savePreferences(false);
     QDialog::closeEvent(event);
+}
+
+void SelectiveReplaceDialog::reloadPreferences()
+{
+    loadPreferences();
+    applyHighlights();
+    if (!chkSyncLines_->isChecked()) {
+        for (EditorBox *box : {txtBase_, txtReference_, txtResult_})
+            box->setActiveSyncLine(-1);
+    }
 }
 
 void SelectiveReplaceDialog::loadLayoutState()
@@ -149,8 +194,96 @@ void SelectiveReplaceDialog::saveLayoutState()
     store.endGroup();
 }
 
+void SelectiveReplaceDialog::loadPreferences()
+{
+    loadingSettings_ = true;
+    QSettings store;
+    store.beginGroup(QStringLiteral("SelectiveReplace"));
+    const QString marker = store.value(QStringLiteral("marker"), QString()).toString();
+    if (editMarker_->text() != marker)
+        editMarker_->setText(marker);
+    chkMatchCase_->setChecked(store.value(QStringLiteral("matchCase"), false).toBool());
+    chkHighlightReplaced_->setChecked(store.value(QStringLiteral("highlightReplaced"), true).toBool());
+    chkSyncLines_->setChecked(store.value(QStringLiteral("syncLines"), true).toBool());
+    store.endGroup();
+    loadingSettings_ = false;
+}
+
+void SelectiveReplaceDialog::savePreferences(bool notify)
+{
+    if (loadingSettings_)
+        return;
+
+    QSettings store;
+    store.beginGroup(QStringLiteral("SelectiveReplace"));
+    store.setValue(QStringLiteral("marker"), editMarker_->text());
+    store.setValue(QStringLiteral("matchCase"), chkMatchCase_->isChecked());
+    store.setValue(QStringLiteral("highlightReplaced"), chkHighlightReplaced_->isChecked());
+    store.setValue(QStringLiteral("syncLines"), chkSyncLines_->isChecked());
+    store.endGroup();
+
+    if (notify)
+        emit preferencesChanged();
+}
+
+void SelectiveReplaceDialog::applyHighlights()
+{
+    if (chkHighlightReplaced_->isChecked()) {
+        txtBase_->setReplacedLines(replacedLines_);
+        txtResult_->setReplacedLines(replacedLines_);
+    } else {
+        txtBase_->setReplacedLines({});
+        txtResult_->setReplacedLines({});
+    }
+    txtResult_->setWarningLines(missingRefLines_);
+}
+
+void SelectiveReplaceDialog::onHighlightToggled(bool)
+{
+    savePreferences();
+    applyHighlights();
+}
+
+void SelectiveReplaceDialog::onSyncToggled(bool checked)
+{
+    if (loadingSettings_)
+        return;
+
+    savePreferences();
+    if (!checked) {
+        for (EditorBox *box : {txtBase_, txtReference_, txtResult_})
+            box->setActiveSyncLine(-1);
+        return;
+    }
+
+    EditorBox *target = txtBase_;
+    for (EditorBox *box : {txtBase_, txtReference_, txtResult_}) {
+        if (box->hasEditorFocus()) {
+            target = box;
+            break;
+        }
+    }
+    syncGroupToLine(target, target->currentLineNumber());
+}
+
+void SelectiveReplaceDialog::syncGroupToLine(EditorBox *sourceBox, int oneBasedLine)
+{
+    if (syncing_ || loadingSettings_ || !chkSyncLines_->isChecked())
+        return;
+
+    syncing_ = true;
+    for (EditorBox *box : {txtBase_, txtReference_, txtResult_}) {
+        box->setActiveSyncLine(oneBasedLine);
+        if (box != sourceBox)
+            box->scrollToLineVisible(oneBasedLine);
+    }
+    syncing_ = false;
+}
+
 void SelectiveReplaceDialog::runReplace()
 {
+    savePreferences();
+
     const QString marker = editMarker_->text();
     if (marker.isEmpty()) {
         lblStatus_->setText(tr("Enter a marker text first."));
@@ -161,7 +294,9 @@ void SelectiveReplaceDialog::runReplace()
     const QString baseRaw = txtBase_->text();
     if (baseRaw.isEmpty()) {
         txtResult_->setText(QString());
-        txtResult_->clearWarningLines();
+        replacedLines_.clear();
+        missingRefLines_.clear();
+        applyHighlights();
         lblStatus_->setText(tr("Base text is empty."));
         return;
     }
@@ -179,18 +314,18 @@ void SelectiveReplaceDialog::runReplace()
     QStringList resultLines;
     resultLines.reserve(baseLines.size());
 
-    QList<int> missingRefLines;
-    int replacedCount = 0;
+    replacedLines_.clear();
+    missingRefLines_.clear();
 
     for (int i = 0; i < baseLines.size(); ++i) {
         const QString &baseLine = baseLines.at(i);
         if (baseLine.contains(marker, cs)) {
             if (i < refLines.size()) {
                 resultLines.append(refLines.at(i));
-                ++replacedCount;
+                replacedLines_.append(i + 1);
             } else {
                 resultLines.append(baseLine);
-                missingRefLines.append(i + 1);
+                missingRefLines_.append(i + 1);
             }
         } else {
             resultLines.append(baseLine);
@@ -198,21 +333,22 @@ void SelectiveReplaceDialog::runReplace()
     }
 
     txtResult_->setText(resultLines.join(QLatin1Char('\n')));
-    txtResult_->setWarningLines(missingRefLines);
+    applyHighlights();
 
-    if (!missingRefLines.isEmpty()) {
+    const int replacedCount = static_cast<int>(replacedLines_.size());
+    if (!missingRefLines_.isEmpty()) {
         QStringList shown;
-        const int limit = std::min<int>(10, static_cast<int>(missingRefLines.size()));
+        const int limit = std::min<int>(10, static_cast<int>(missingRefLines_.size()));
         for (int i = 0; i < limit; ++i)
-            shown.append(QString::number(missingRefLines.at(i)));
+            shown.append(QString::number(missingRefLines_.at(i)));
         QString summary = shown.join(QStringLiteral(", "));
-        if (missingRefLines.size() > 10)
+        if (missingRefLines_.size() > 10)
             summary += QStringLiteral(" \u2026");
 
         lblStatus_->setText(
             tr("Replaced %1 line(s). %2 matching line(s) had no corresponding Reference line and were kept unchanged: %3 (Base: %4 | Ref: %5).")
                 .arg(replacedCount)
-                .arg(missingRefLines.size())
+                .arg(missingRefLines_.size())
                 .arg(summary)
                 .arg(baseLines.size())
                 .arg(refLines.size()));
@@ -233,10 +369,14 @@ void SelectiveReplaceDialog::runReplace()
 
 void SelectiveReplaceDialog::clearAll()
 {
-    editMarker_->clear();
     txtBase_->clearText();
     txtReference_->clearText();
     txtResult_->clearText();
+    replacedLines_.clear();
+    missingRefLines_.clear();
+    applyHighlights();
+    for (EditorBox *box : {txtBase_, txtReference_, txtResult_})
+        box->setActiveSyncLine(-1);
     lblStatus_->setText(
         tr("Lines in Base containing the Marker are replaced by the same line number from Reference."));
 }
